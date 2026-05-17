@@ -13,7 +13,7 @@ compatibility delta needed to build and run it on ARM64 Android devices.
 ## Requirements
 
 - Android 7+ / API 24+
-- ARM64 device (aarch64)
+- ARM64 device (aarch64, test on Xiaomi 15)
 - [Termux](https://termux.dev/) (latest from F-Droid)
 - Rust toolchain (rustc >= 1.88, cargo)
 - Git, make, binutils, pkg-config, OpenSSL

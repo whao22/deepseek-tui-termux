@@ -13,7 +13,7 @@
 ## 必要条件
 
 - Android 7 以上 / API 24+
-- ARM64 デバイス (aarch64)
+- ARM64 デバイス (aarch64, Xiaomi 15 でテスト済み)
 - [Termux](https://termux.dev/)（F-Droid 版推奨）
 - Rust ツールチェイン (rustc >= 1.88, cargo)
 - Git, make, binutils, pkg-config, OpenSSL

@@ -13,7 +13,7 @@
 ## 环境要求
 
 - Android 7+ / API 24+
-- ARM64 设备 (aarch64，test on Xiaomi 15)
+- ARM64 设备 (aarch64, 在Xiaomi 15上进行了测试)
 - [Termux](https://termux.dev/)（推荐从 F-Droid 安装）
 - Rust 工具链 (rustc >= 1.88, cargo)
 - Git, make, binutils, pkg-config, OpenSSL
