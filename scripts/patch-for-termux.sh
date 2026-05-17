@@ -5,80 +5,86 @@
 #
 # 用法：bash scripts/patch-for-termux.sh
 # 需要先执行过 `cargo fetch` 或在项目目录中，确保 Cargo 注册表已下载。
+#
+# 所有补丁文件存储在项目的 patches/ 目录下，脚本本身不包含内联数据。
 # =============================================================================
 set -euo pipefail
 
-REGISTRY="${HOME}/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
+PATCHES_DIR="${PROJECT_DIR}/patches"
+
+# ---- 自动检测 Cargo 注册表路径 ----
+REGISTRY=""
+for candidate in \
+    "${CARGO_HOME:-${HOME}/.cargo}/registry/src" \
+    "${HOME}/.cargo/registry/src"; do
+    if [ -d "${candidate}" ]; then
+        # 找到 crates.io 索引目录（名称可能因 Rust 版本而异）
+        for idx in "${candidate}"/index.crates.io-*; do
+            if [ -d "${idx}" ]; then
+                REGISTRY="${idx}"
+                break 2
+            fi
+        done
+    fi
+done
+
+if [ -z "${REGISTRY}" ]; then
+    echo "==> 错误：未找到 Cargo 注册表"
+    echo "    请先执行: cargo fetch"
+    echo "    或确保已安装 Rust 并至少运行过一次 cargo build"
+    exit 1
+fi
+
 ARBOARD_DIR="${REGISTRY}/arboard-3.6.1/src/platform/linux"
 RUSTLS_DIR="${REGISTRY}/rustls-platform-verifier-0.6.2/src/verification"
 
 echo "==> Termux/Android 依赖补丁脚本"
 echo "    Cargo 注册表: ${REGISTRY}"
+echo "    补丁文件目录: ${PATCHES_DIR}"
 echo ""
 
 # ---- 补丁 1: arboard x11.rs ----
 echo "[1/3] 修补 arboard x11.rs (替换为 Android 桩实现) ..."
-if [ ! -f "${ARBOARD_DIR}/x11.rs.bak" ]; then
-    cp "${ARBOARD_DIR}/x11.rs" "${ARBOARD_DIR}/x11.rs.bak"
-    echo "      已备份: x11.rs.bak"
+
+if [ ! -d "${ARBOARD_DIR}" ]; then
+    echo "      错误: 找不到 arboard 目录: ${ARBOARD_DIR}"
+    echo "      请先执行: cargo fetch"
+    exit 1
 fi
 
-cat > "${ARBOARD_DIR}/x11.rs" << 'XEOF'
-use std::borrow::Cow;
-use std::path::{Path, PathBuf};
-use crate::Error;
-use super::{LinuxClipboardKind, WaitConfig};
+PATCH_X11="${PATCHES_DIR}/arboard-x11.rs"
+if [ ! -f "${PATCH_X11}" ]; then
+    echo "      错误: 找不到补丁文件: ${PATCH_X11}"
+    exit 1
+fi
 
-#[derive(Debug)]
-pub(crate) struct Clipboard;
-
-impl Clipboard {
-    pub(crate) fn new() -> Result<Self, Error> {
-        Ok(Self)
-    }
-    pub(crate) fn get_text(&self, _selection: LinuxClipboardKind) -> Result<String, Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    #[cfg(feature = "image-data")]
-    pub(crate) fn get_image(&self, _selection: LinuxClipboardKind) -> Result<crate::ImageData<'static>, Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    pub(crate) fn get_html(&self, _selection: LinuxClipboardKind) -> Result<String, Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    pub(crate) fn get_file_list(&self, _selection: LinuxClipboardKind) -> Result<Vec<PathBuf>, Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    pub(crate) fn set_text(&self, _text: Cow<str>, _selection: LinuxClipboardKind, _wait: WaitConfig, _exclude: bool) -> Result<(), Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    pub(crate) fn set_html(&self, _html: Cow<str>, _alt: Option<Cow<str>>, _selection: LinuxClipboardKind, _wait: WaitConfig, _exclude: bool) -> Result<(), Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    #[cfg(feature = "image-data")]
-    pub(crate) fn set_image(&self, _image: crate::ImageData<'_>, _selection: LinuxClipboardKind, _wait: WaitConfig, _exclude: bool) -> Result<(), Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    pub(crate) fn set_file_list(&self, _file_list: &[impl AsRef<Path>], _selection: LinuxClipboardKind, _wait: WaitConfig, _exclude: bool) -> Result<(), Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-    pub(crate) fn clear(&self, _selection: LinuxClipboardKind) -> Result<(), Error> {
-        Err(Error::Unknown { description: "X11 clipboard not available on Android".into() })
-    }
-}
-XEOF
-echo "      完成"
-
+# 幂等性：已打过补丁则跳过
+if [ -f "${ARBOARD_DIR}/x11.rs.bak" ]; then
+    echo "      已修补（存在 .bak），跳过"
+else
+    cp "${ARBOARD_DIR}/x11.rs" "${ARBOARD_DIR}/x11.rs.bak"
+    echo "      已备份: x11.rs.bak"
+    cp "${PATCH_X11}" "${ARBOARD_DIR}/x11.rs"
+    echo "      已应用补丁: patches/arboard-x11.rs"
+fi
 
 # ---- 补丁 2: arboard mod.rs ----
 echo "[2/3] 修补 arboard mod.rs (添加 cfg 守卫) ..."
+
 AB_MOD="${ARBOARD_DIR}/mod.rs"
+if [ ! -f "${AB_MOD}" ]; then
+    echo "      错误: 找不到文件: ${AB_MOD}"
+    exit 1
+fi
+
 if [ ! -f "${AB_MOD}.bak" ]; then
     cp "${AB_MOD}" "${AB_MOD}.bak"
     echo "      已备份: mod.rs.bak"
 fi
 
-# 仅在尚未修补时执行
+# 幂等性检查
 if grep -q 'cfg(not(target_os = "android"))' "${AB_MOD}"; then
     echo "      已修补，跳过"
 else
@@ -95,10 +101,21 @@ else
     echo "      完成"
 fi
 
-
 # ---- 补丁 3: rustls-platform-verifier ----
 echo "[3/3] 修补 rustls-platform-verifier (启用通用验证器) ..."
+
+if [ ! -d "${RUSTLS_DIR}" ]; then
+    echo "      错误: 找不到 rustls-platform-verifier 目录: ${RUSTLS_DIR}"
+    echo "      请先执行: cargo fetch"
+    exit 1
+fi
+
 RV_MOD="${RUSTLS_DIR}/mod.rs"
+if [ ! -f "${RV_MOD}" ]; then
+    echo "      错误: 找不到文件: ${RV_MOD}"
+    exit 1
+fi
+
 if [ ! -f "${RV_MOD}.bak" ]; then
     cp "${RV_MOD}" "${RV_MOD}.bak"
     echo "      已备份: mod.rs.bak"
